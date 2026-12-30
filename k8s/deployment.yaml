@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cafe-loyalty-app
+  labels:
+    app: cafe-loyalty-app
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: cafe-loyalty-app
+  template:
+    metadata:
+      labels:
+        app: cafe-loyalty-app
+    spec:
+      containers:
+        - name: cafe-loyalty-app
+          image: 123456789012.dkr.ecr.us-east-1.amazonaws.com/cafe-loyalty-app:latest
+          ports:
+            - containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: cafe-loyalty-config
+            - secretRef:
+                name: cafe-loyalty-secret
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+            initialDelaySeconds: 15
+            periodSeconds: 20

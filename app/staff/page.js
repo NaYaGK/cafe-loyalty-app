@@ -20,6 +20,14 @@ export default async function Staff({ searchParams }) {
   const sql = db();
   const [c] = phone ? await sql`select id, name, stamps from customers where phone = ${phone}` : [];
   const [t] = await sql`select count(*) filter (where type='stamp') as stamps, count(*) filter (where type='reward') as rewards from events`;
+  const customers = await sql`
+    select c.id, c.name, c.phone, c.stamps, c.last_stamp,
+           exists(select 1 from push_subscriptions p where p.customer_id = c.id) as subscribed
+    from customers c
+    order by c.last_stamp asc nulls first, c.name asc
+    limit 100
+  `;
+  const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
   const qr = await QRCode.toDataURL(process.env.SITE_URL || 'http://localhost:3000', { width: 320 });
   return <>
     <h1>Counter</h1>
@@ -47,6 +55,29 @@ export default async function Staff({ searchParams }) {
       </form>
       {rem === 'live' && <p role="status">Sent {count} push notification(s).</p>}
       {rem === 'dry-run' && <p role="status">Found {count} subscribed customer(s) (set VAPID keys to send push notifications).</p>}
+    </section>
+    <section>
+      <h2>Card holders ({customers.length})</h2>
+      {customers.length === 0 ? (
+        <p>No customers yet.</p>
+      ) : (
+        <ul className="list">
+          {customers.map((u) => {
+            const inactive = !u.last_stamp || new Date(u.last_stamp).getTime() < sevenDaysAgo;
+            const lastVisit = u.last_stamp ? new Date(u.last_stamp).toLocaleDateString('en-IN') : 'Never';
+            return (
+              <li key={u.id}>
+                <div>
+                  <strong>{u.name}</strong> ({u.phone}) — {u.stamps}/10
+                </div>
+                <small>
+                  Last visit: {lastVisit} {inactive ? '• Inactive (>7d)' : ''} • {u.subscribed ? 'Push on' : 'No push'}
+                </small>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
     <p>Stamps given: {t.stamps}. Rewards given: {t.rewards}.</p>
     <section><h2>Join QR code</h2><img src={qr} alt="QR code to join the loyalty card" /></section>

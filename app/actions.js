@@ -11,7 +11,16 @@ export async function join(form) {
   if (!name || !/^\d{10}$/.test(phone)) redirect('/?msg=invalid');
   const [row] = await db()`insert into customers (name, phone) values (${name}, ${phone})
     on conflict (phone) do nothing returning id`;
-  redirect(row ? `/card/${row.id}` : '/?msg=exists');
+  if (row) redirect(`/card/${row.id}`);
+  const [existing] = await db()`select id from customers where phone = ${phone}`;
+  redirect(existing ? `/card/${existing.id}` : '/?msg=exists');
+}
+
+export async function customerLogin(form) {
+  const phone = String(form.get('phone')).trim();
+  if (!/^\d{10}$/.test(phone)) redirect('/?msg=invalid_phone');
+  const [row] = await db()`select id from customers where phone = ${phone}`;
+  redirect(row ? `/card/${row.id}` : '/?msg=not_found');
 }
 
 export async function login(form) {

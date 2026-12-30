@@ -4,6 +4,8 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { db } from '../lib/db';
 import { isStaff, token } from '../lib/auth';
+import { addStampById, addStampByPhone } from '../lib/stamps';
+import { dispatchReminders } from '../lib/reminders';
 
 export async function join(form) {
   const name = String(form.get('name')).trim().slice(0, 40);
@@ -31,13 +33,25 @@ export async function login(form) {
 
 export async function stamp(form) {
   if (!(await isStaff())) redirect('/staff');
-  await db()`with c as (
-      update customers set stamps = stamps + 1, last_stamp = now()
-      where id = ${form.get('id')} and stamps < 10
-        and (last_stamp is null or last_stamp < now() - interval '10 minutes')
-      returning id)
-    insert into events (customer_id, type) select id, 'stamp' from c`;
+  await addStampById(form.get('id'));
   revalidatePath('/staff');
+}
+
+export async function confirmPayment(form) {
+  if (!(await isStaff())) redirect('/staff');
+  const phone = String(form.get('phone') ?? '').trim();
+  if (!/^\d{10}$/.test(phone)) redirect('/staff?pay=invalid');
+  const result = await addStampByPhone(phone);
+  if (!result.stamped) redirect(`/staff?phone=${phone}&pay=${result.reason}`);
+  revalidatePath('/staff');
+  redirect(`/staff?phone=${phone}&pay=stamped`);
+}
+
+export async function sendReminders(form) {
+  if (!(await isStaff())) redirect('/staff');
+  const days = Number(form.get('days')) || 7;
+  const result = await dispatchReminders(days);
+  redirect(`/staff?rem=${result.mode}&count=${result.mode === 'live' ? result.sent : result.total}`);
 }
 
 export async function redeem(form) {
